@@ -140,3 +140,32 @@ def test_skipping_can_be_turned_off(project):
     )
 
     assert len(client.sent) == 1
+
+
+# --- Cutting a block that has front matter but no heading to identify it ---
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        "model: sonnet\neffort: low\n\nAdd the dirty-flag badge.",
+        "effort: low\n\n## Notes\nHeading too short to identify the block.",
+    ],
+)
+def test_a_block_is_cut_by_the_text_the_queue_stored_for_it(project, block):
+    # The queue holds the block without its front matter; the file still has it.
+    src = _write(project, source=f"Other work.\n\n====\n\n{block}\n\n====\n\nMore work.\n")
+    manager = QueueManager(StorageService())
+    manager.import_from_markdown(src)
+    queued = manager.get_prompt(2)
+
+    assert prompt_source.cut_block(src, queued.text) == block
+    assert [b["text"] for b in prompt_source.read_blocks(src)] == ["Other work.", "More work."]
+
+
+def test_front_matter_does_not_loosen_the_match(project):
+    source = "model: opus\n\nAdd the badge to the editor.\n"
+    src = _write(project, source=source)
+
+    assert prompt_source.cut_block(src, "Add the badge") is None
+    assert len(prompt_source.read_blocks(src)) == 1

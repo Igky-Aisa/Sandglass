@@ -24,6 +24,15 @@ DEFAULT_QUEUE_SOURCE = os.path.join("prompt_tools", "future_prompts.md")
 _DELIMITER_RE = re.compile(r"^[ \t]*=+[ \t]*$", re.MULTILINE)
 
 
+# Front-matter keys a prompt block may set for itself. Anything else on a
+# leading `key: value` line is treated as prose, not configuration -- a prompt
+# is free to start with "note: ..." without Sandglass reinterpreting it.
+_HEADER_KEYS = ("model", "effort", "isolate", "provider", "phase")
+_HEADER_RE = re.compile(
+    rf"^({'|'.join(_HEADER_KEYS)})\s*:\s*(\S.*)$", re.IGNORECASE
+)
+
+
 def parse_blocks(raw_text: str) -> list[dict]:
     """Split ``raw_text`` into prompt blocks separated by '====' lines.
 
@@ -53,6 +62,39 @@ def parse_blocks(raw_text: str) -> list[dict]:
         if text.strip():
             blocks.append({"text": text, "start": content_start, "end": cut_end})
     return blocks
+
+
+def split_front_matter(text: str) -> tuple[dict[str, str], str]:
+    """Strip leading ``key: value`` front matter (blank line, then body).
+
+    Deliberately strict — a bare match on line 1 isn't enough, since a
+    genuine prompt could start with the word "model:". Requiring the header
+    block to be followed by an empty line keeps false positives effectively
+    impossible while still matching the plain front-matter style shown in
+    the docs:
+
+        model: Opus
+        effort: low
+
+        Do this and that...
+
+    Shared by the queue import and :func:`cut_block`: the queue stores only the
+    body, so recognising that block in the file later takes the same split.
+    """
+    lines = text.splitlines()
+    headers: dict[str, str] = {}
+    idx = 0
+    while idx < len(lines):
+        match = _HEADER_RE.match(lines[idx].strip())
+        if not match:
+            break
+        headers[match.group(1).lower()] = match.group(2).strip()
+        idx += 1
+    # No headers, or nothing after them, or no blank line separating them
+    # from the body -> treat the whole thing as literal prompt text.
+    if not headers or idx >= len(lines) or lines[idx].strip() != "":
+        return {}, text
+    return headers, "\n".join(lines[idx + 1:]).lstrip("\n")
 
 
 def read_blocks(file_path: str) -> list[dict]:
@@ -160,7 +202,10 @@ def cut_block(file_path: str, prompt_text: str) -> str | None:
     place, "first" and "the one that just ran" are different blocks — and
     cutting the wrong one destroys the only copy of unbuilt work.
 
-    Matches on the block's heading identity first, then on exact text. Returns
+    Matches on the block's heading identity first, then on exact text -- with
+    or without the block's front matter, which the queue strips before storing
+    the prompt. Comparing only against the raw block meant a finished block with
+    a ``model:`` line and no heading was never cut, and ran again. Returns
     ``None`` and cuts **nothing** when neither matches: re-running a block is
     recoverable, deleting the wrong one is not.
     """
@@ -180,7 +225,15 @@ def cut_block(file_path: str, prompt_text: str) -> str | None:
         )
     if target is None:
         wanted = prompt_text.strip()
-        target = next((b for b in blocks if b["text"].strip() == wanted), None)
+        target = next(
+            (
+                b for b in blocks
+                if wanted in (
+                    b["text"].strip(), split_front_matter(b["text"])[1].strip()
+                )
+            ),
+            None,
+        )
     if target is None:
         return None
 

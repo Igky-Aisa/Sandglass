@@ -67,6 +67,11 @@ the work_log entry, the reading budget, `.sandglass/` ownership.
 
 ## Window — last 5 tasks, newest first
 
+### 2026-12-21 — Cut finished blocks that have front matter but no heading
+The queue stores a block without its `model:` lines; `cut_block` compared that
+with the raw block, so it never matched and the block ran again. Both now use
+`prompt_source.split_front_matter`. Version 0.12.2.
+
 ### 2026-12-21 — Sandglass running on Linux
 No code change needed: tests, a real `execute` and `ui` Stop all pass on Ubuntu.
 Installed as an editable venv in `~/.local/share/sandglass/venv` (PEP 668 blocks

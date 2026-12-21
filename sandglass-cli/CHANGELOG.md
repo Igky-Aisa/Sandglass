@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.12.2] - 2026-12-21
+
+### Fixed
+
+- **A finished block with front matter but no usable heading was never cut from the queue file, so the next run executed it again.** The queue stores a block without its `model:`/`effort:` lines, while `cut_block` compared that text with the raw block, which still had them. Blocks with a heading of 8 characters or more were matched by heading and never affected. Both sides now use the same parser, `prompt_source.split_front_matter`. The match is still exact: when nothing matches, nothing is cut.
+
 ## [0.12.1] - 2026-09-11
 
 ### Changed

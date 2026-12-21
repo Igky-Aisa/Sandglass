@@ -14,17 +14,10 @@ from .storage import StorageService
 logger = logging.getLogger(__name__)
 
 _TITLE_MAX = 60
-# Front-matter keys a prompt block may set for itself. Anything else on a
-# leading `key: value` line is treated as prose, not configuration -- a prompt
-# is free to start with "note: ..." without Sandglass reinterpreting it.
-_HEADER_KEYS = ("model", "effort", "isolate", "provider", "phase")
 # Values that make `isolate: <x>` mean "yes". Anything else is read as "no",
 # so a typo degrades to the cheaper default rather than silently opting a
 # block out of the chain.
 _TRUTHY = {"true", "yes", "1", "on"}
-_HEADER_RE = re.compile(
-    rf"^({'|'.join(_HEADER_KEYS)})\s*:\s*(\S.*)$", re.IGNORECASE
-)
 
 # Queue files in the wild already annotate blocks with a tier marker on the
 # first line -- `**TIER: SONNET**`, `**TIER: CHEAP - EXTERNAL-OK**` and so on --
@@ -194,7 +187,7 @@ class QueueManager:
             source = "file"
 
         text = text or ""
-        headers, text = self._extract_headers(text)
+        headers, text = prompt_source.split_front_matter(text)
         tier_model, tier_effort = self._tier_defaults(text) if use_tiers else (None, None)
         ext_provider, ext_model = (
             self._external_defaults(text) if use_tiers else (None, None)
@@ -337,36 +330,6 @@ class QueueManager:
         return self.load_queue()
 
     # --- Helpers ----------------------------------------------------------
-
-    @staticmethod
-    def _extract_headers(text: str) -> tuple[dict[str, str], str]:
-        """Strip leading ``key: value`` front matter (blank line, then body).
-
-        Deliberately strict — a bare match on line 1 isn't enough, since a
-        genuine prompt could start with the word "model:". Requiring the header
-        block to be followed by an empty line keeps false positives effectively
-        impossible while still matching the plain front-matter style shown in
-        the docs:
-
-            model: Opus
-            effort: low
-
-            Do this and that...
-        """
-        lines = text.splitlines()
-        headers: dict[str, str] = {}
-        idx = 0
-        while idx < len(lines):
-            match = _HEADER_RE.match(lines[idx].strip())
-            if not match:
-                break
-            headers[match.group(1).lower()] = match.group(2).strip()
-            idx += 1
-        # No headers, or nothing after them, or no blank line separating them
-        # from the body -> treat the whole thing as literal prompt text.
-        if not headers or idx >= len(lines) or lines[idx].strip() != "":
-            return {}, text
-        return headers, "\n".join(lines[idx + 1:]).lstrip("\n")
 
     @staticmethod
     def _tier_defaults(text: str) -> tuple[str | None, str | None]:

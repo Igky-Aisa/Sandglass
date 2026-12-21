@@ -187,3 +187,18 @@
 - **Most of `git status` here was line endings** (CRLF working tree, LF in git), which made `sandglass update` refuse. Fixed on this clone with `git config core.autocrlf input`, a per-clone setting: any other clone copied over from Windows needs it too.
 - `ui` Stop ends the run and `claude`, but a shell command Claude had started (`sleep 60`) was still alive a second later. Not investigated.
 - A missing `~/.sandglass/providers.json` logs a harmless "Could not re-read" warning on each block (`providers.py:refresh_parked`).
+
+## 2026-12-21 - Claude (Opus 5.5) - Cut finished blocks that have front matter but no heading
+
+### 1. Context Snapshot
+- **Goal**: stop a finished block from staying in `future_prompts.md` and running again.
+- **State**: `prompt_source.py` (`split_front_matter`, `cut_block`), `queue_manager.py`, `tests/test_skip_executed.py`; version 0.12.2.
+- **Previous Blocker**: the bug listed in the previous entry's Next Steps; now fixed.
+
+### 2. Work Done
+- **One parser instead of two views of a block.** The import stripped front matter and the cut compared against the raw block. The parser moved from `QueueManager` to `prompt_source`, so both use the same rule.
+- **It also hit blocks whose heading is under 8 characters** (`## Notes`), because those are too short to count as an identity and fall back to the text match.
+- **The match is still exact**, so an unrecognised block is left alone rather than cutting a wrong one.
+
+### 3. Next Steps (For the next agent)
+- `already_executed` still cannot recognise a block without a heading. If a run is killed after the cut but before `queue.json` is updated, that block can still run again. Left as is: it requires positive evidence on purpose.
