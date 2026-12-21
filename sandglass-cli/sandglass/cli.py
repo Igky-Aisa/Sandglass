@@ -31,7 +31,7 @@ from .execution_engine import (
 )
 from . import dashboard as dashboard_mod
 from . import project_docs, providers as providers_mod, quiet_hours, run_report, updater
-from .project_scaffold import new_claude_project, update_claude_md_template
+from .project_scaffold import TemplateUpdateError, new_claude_project, update_claude_md_template
 from .prompt_source import DEFAULT_QUEUE_SOURCE
 from .queue_manager import QueueManager, refuses_external
 from .storage import StorageService
@@ -171,9 +171,9 @@ def new_claude_project_cmd(
 ) -> None:
     """Scaffold CLAUDE.md, master_plan/, and prompt_tools/ from the bundled template.
 
-    CLAUDE.md is copied with its template content; files under master_plan/
-    and prompt_tools/ are created empty (only the filenames are templated).
-    Anything that already exists at the target is left untouched. Run
+    CLAUDE.md and AGENTS.md are both copied from the one template; a file
+    under master_plan/ or prompt_tools/ is copied if its template has content,
+    and created empty otherwise. Anything that already exists at the target is left untouched. Run
     `sandglass claude-md-update` first if you want this to use a CLAUDE.md
     other than the one currently bundled.
     """
@@ -196,14 +196,20 @@ def new_claude_project_cmd(
 def claude_md_update_cmd(
     source: str = typer.Argument("CLAUDE.md", help="CLAUDE.md to adopt as the new template."),
 ) -> None:
-    """Adopt SOURCE as the bundled CLAUDE.md template for future `new-claude-project` runs."""
+    """Adopt SOURCE as the bundled CLAUDE.md template, keeping its "This project" section out.
+
+    Everything else in SOURCE becomes the base for future `new-claude-project`
+    runs. The template's own placeholder "This project" section is kept, so one
+    project's facts never reach the next. A SOURCE without that section is refused.
+    """
     try:
         template_path = update_claude_md_template(source)
-    except OSError as exc:
+    except (OSError, TemplateUpdateError) as exc:
         console.print(f"[red]Error: {exc}[/red]")
         raise typer.Exit(code=1)
 
     console.print(f"[green]✓ Template updated from {source} → {template_path}[/green]")
+    console.print("[dim]Its \"This project\" section was not copied; the template keeps its placeholders.[/dim]")
 
 
 # --- queue add/list/remove/clear/stats -------------------------------------

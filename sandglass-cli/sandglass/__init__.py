@@ -54,7 +54,7 @@ _logging.basicConfig(
     stream=_sys.stderr,
 )
 
-__version__ = "0.12.2"
+__version__ = "0.12.3"
 
 from .models import PromptObject, Response, ExecutionResult
 from .storage import StorageService

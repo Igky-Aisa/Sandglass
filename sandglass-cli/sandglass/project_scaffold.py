@@ -12,20 +12,29 @@ the point) and ``count_blocks.py`` (the script that generates its numbers).
 Shipping those as 0-byte files means every project reinvents them, and the
 bundled ``CLAUDE.md`` already tells the agent they exist.
 
-``claude-md-update`` overwrites the bundled ``CLAUDE.md`` in place, so the
-next ``new-claude-project`` run picks up whatever the current project's
-CLAUDE.md says.
+``claude-md-update`` writes a project's ``CLAUDE.md`` back into the bundled
+template, **except** its "This project" section: the template's own placeholder
+section is kept, so one project's facts never reach every project after it.
 """
 
 from __future__ import annotations
 
 import os
+import re
 import shutil
 from dataclasses import dataclass, field
 
 TEMPLATES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates")
 TEMPLATE_CLAUDE_MD = os.path.join(TEMPLATES_DIR, "CLAUDE.md")
 TEMPLATE_DIRS = ("master_plan", "prompt_tools")
+
+# The one section of CLAUDE.md that belongs to a single project: from its
+# `# This project` heading up to the next top-level heading.
+_PROJECT_SECTION_RE = re.compile(r"^# This project\b.*?(?=^# |\Z)", re.MULTILINE | re.DOTALL)
+
+
+class TemplateUpdateError(ValueError):
+    """A CLAUDE.md that cannot safely become the shared template."""
 
 
 @dataclass
@@ -86,14 +95,40 @@ def _copy_file(src: str, dest: str, result: ScaffoldResult) -> None:
 
 
 def update_claude_md_template(source_path: str = "CLAUDE.md") -> str:
-    """Overwrite the bundled CLAUDE.md template with ``source_path``'s content.
+    """Adopt ``source_path`` as the bundled CLAUDE.md template, minus its project.
 
-    Future `new_claude_project` calls will copy this updated content.
-    Returns the path the template was written to.
+    Everything outside the "This project" section is copied. That section is
+    replaced by the template's current placeholder version, so whatever the
+    source project filled in stays in that project.
+
+    Refuses a source with no such section: there is then no way to tell its
+    generic rules from its project-specific ones, and copying it whole is how
+    one project's rules ended up in every new project. Returns the path written.
     """
     if not os.path.isfile(source_path):
         raise FileNotFoundError(f"No CLAUDE.md found at {source_path}")
+    with open(source_path, "r", encoding="utf-8") as fh:
+        source = fh.read()
+    with open(TEMPLATE_CLAUDE_MD, "r", encoding="utf-8") as fh:
+        template = fh.read()
 
-    os.makedirs(TEMPLATES_DIR, exist_ok=True)
-    shutil.copyfile(source_path, TEMPLATE_CLAUDE_MD)
+    source_section = _PROJECT_SECTION_RE.search(source)
+    if source_section is None:
+        raise TemplateUpdateError(
+            f"{source_path} has no '# This project' section, so its project-specific "
+            "rules can't be told apart from the generic ones. Move them under that "
+            "heading first; the template was left unchanged."
+        )
+    placeholder = _PROJECT_SECTION_RE.search(template)
+    if placeholder is None:
+        raise TemplateUpdateError(
+            f"The bundled template {TEMPLATE_CLAUDE_MD} has no '# This project' "
+            "section to keep; it was left unchanged."
+        )
+
+    adopted = (
+        source[: source_section.start()] + placeholder.group(0) + source[source_section.end():]
+    )
+    with open(TEMPLATE_CLAUDE_MD, "w", encoding="utf-8") as fh:
+        fh.write(adopted)
     return TEMPLATE_CLAUDE_MD

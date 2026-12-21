@@ -125,8 +125,8 @@ for any single command.
 
 | Command | Description |
 |---|---|
-| `sandglass new-claude-project [PATH]` | Scaffold `CLAUDE.md`, `master_plan/`, and `prompt_tools/` from the bundled template into `PATH` (default: current directory). `CLAUDE.md` is copied with content; files under `master_plan/`/`prompt_tools/` are created empty — only their names are templated. Anything already present at the target is left untouched. |
-| `sandglass claude-md-update [SOURCE]` | Adopt `SOURCE` (default: `./CLAUDE.md`) as the bundled template, so future `new-claude-project` runs copy its content. |
+| `sandglass new-claude-project [PATH]` | Scaffold `CLAUDE.md`, `master_plan/`, and `prompt_tools/` from the bundled template into `PATH` (default: current directory). `CLAUDE.md` and `AGENTS.md` are copied from one generic template; a file under `master_plan/`/`prompt_tools/` is copied if its template has content and created empty otherwise. Anything already present at the target is left untouched. |
+| `sandglass claude-md-update [SOURCE]` | Adopt `SOURCE` (default: `./CLAUDE.md`) as the bundled template, so future `new-claude-project` runs copy its content. Its `# This project` section is not copied (the template keeps its placeholders), and a file without that section is refused. |
 
 ### Queue management
 

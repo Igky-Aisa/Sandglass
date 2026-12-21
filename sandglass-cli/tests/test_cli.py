@@ -160,28 +160,57 @@ def test_new_claude_project_accepts_target_path_argument():
     assert not os.path.exists("CLAUDE.md")  # cwd itself untouched
 
 
-def test_claude_md_update_then_new_claude_project_uses_updated_content(tmp_path, monkeypatch):
+def _fake_templates(tmp_path, monkeypatch, content):
     fake_templates_dir = tmp_path / "fake_templates"
     (fake_templates_dir / "master_plan").mkdir(parents=True)
     (fake_templates_dir / "prompt_tools").mkdir(parents=True)
     fake_claude_md = fake_templates_dir / "CLAUDE.md"
-    fake_claude_md.write_text("original template", encoding="utf-8")
-
+    fake_claude_md.write_text(content, encoding="utf-8")
     monkeypatch.setattr(project_scaffold, "TEMPLATES_DIR", str(fake_templates_dir))
     monkeypatch.setattr(project_scaffold, "TEMPLATE_CLAUDE_MD", str(fake_claude_md))
+    return fake_claude_md
 
+
+def test_claude_md_update_adopts_the_rules_but_not_the_project(tmp_path, monkeypatch):
+    fake_claude_md = _fake_templates(
+        tmp_path, monkeypatch,
+        "# Mirror\nold rule\n\n# This project\n- What it is: <fill in>\n\n# How we work\nold way\n",
+    )
     with open("CLAUDE.md", "w", encoding="utf-8") as fh:
-        fh.write("brand new project rules")
+        fh.write(
+            "# Mirror\nnew rule\n\n# This project\n- What it is: a tax filer\n"
+            "## Its own subsection\nsecret detail\n\n# How we work\nnew way\n"
+        )
 
     update_result = runner.invoke(app, ["claude-md-update"])
     assert update_result.exit_code == 0
-    assert fake_claude_md.read_text(encoding="utf-8") == "brand new project rules"
+    assert fake_claude_md.read_text(encoding="utf-8") == (
+        "# Mirror\nnew rule\n\n# This project\n- What it is: <fill in>\n\n# How we work\nnew way\n"
+    )
 
     os.remove("CLAUDE.md")
-    scaffold_result = runner.invoke(app, ["new-claude-project"])
-    assert scaffold_result.exit_code == 0
+    assert runner.invoke(app, ["new-claude-project"]).exit_code == 0
     with open("CLAUDE.md", "r", encoding="utf-8") as fh:
-        assert fh.read() == "brand new project rules"
+        content = fh.read()
+    assert "tax filer" not in content and "secret detail" not in content
+    assert "new way" in content
+
+
+def test_claude_md_update_refuses_a_file_without_a_project_section(tmp_path, monkeypatch):
+    original = "# This project\n<fill in>\n"
+    fake_claude_md = _fake_templates(tmp_path, monkeypatch, original)
+    with open("CLAUDE.md", "w", encoding="utf-8") as fh:
+        fh.write("brand new project rules, all mixed together")
+
+    result = runner.invoke(app, ["claude-md-update"])
+
+    assert result.exit_code == 1
+    assert fake_claude_md.read_text(encoding="utf-8") == original
+
+
+def test_bundled_template_has_a_project_section_to_protect():
+    with open(project_scaffold.TEMPLATE_CLAUDE_MD, encoding="utf-8") as fh:
+        assert project_scaffold._PROJECT_SECTION_RE.search(fh.read())
 
 
 def test_scaffold_writes_both_agent_files_identically(tmp_path):

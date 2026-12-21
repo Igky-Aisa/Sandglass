@@ -67,6 +67,11 @@ the work_log entry, the reading budget, `.sandglass/` ownership.
 
 ## Window — last 5 tasks, newest first
 
+### 2026-12-21 — Generic new-project template
+`templates/CLAUDE.md` had carried ESaaS rules since the first commit; rewritten as
+a generic base with a "This project" section to fill; `claude-md-update` now
+never copies that section back. Version 0.12.3.
+
 ### 2026-12-21 — Cut finished blocks that have front matter but no heading
 The queue stores a block without its `model:` lines; `cut_block` compared that
 with the raw block, so it never matched and the block ran again. Both now use
@@ -88,9 +93,3 @@ A `file://` page cannot spawn a process, so buttons needed a server — foregrou
 dies with Ctrl-C, takes its child run with it. Run spawns `sandglass execute`
 rather than reimplementing it; Stop interrupts rather than terminates so the
 queue survives. Key-in-URL + `Origin` check: `localhost` is not private.
-
-### 2026-08-20 — Grok groundwork: mirror pair, cold-start window, account toggles
-Added `AGENTS.md` as a byte-identical twin of `CLAUDE.md` so non-Claude agents
-get the same rules; a copy, not a symlink, because git-on-Windows checks
-symlinks out as text. Added `sandglass accounts --enable/--disable` so an
-account past its weekly cap can be parked without editing the tokens file.

@@ -1191,11 +1191,13 @@ sandglass new-claude-project ./my-app   # or into a given path
 ```
 
 This creates:
-- `CLAUDE.md` — a real copy of the bundled template's content
-- `master_plan/` — the same filenames this project's own `master_plan/` uses
-  (`SYSTEM_MAP.md`, `work_log.md`, `human_idea.md`, `user_manual.md`, `MASTER_ARQ_SYSTEM_MAP.md`),
-  created **empty** — only the filenames are templated, not their content
-- `prompt_tools/` — `future_prompts.md` and `prompt_history.md`, also empty
+- `CLAUDE.md` and `AGENTS.md` — two identical copies of a generic rules template. Fill in its
+  "# This project" section for each project; the rest is the shared way of working.
+- `master_plan/` — `human_idea.md`, `MASTER_ARQ_SYSTEM_MAP.md`, `SYSTEM_MAP.md`, `ROADMAP.md`,
+  `Progress.md`, `work_log.md`, `user_manual.md`. Most start **empty**; `ROADMAP.md`,
+  `Progress.md` and `work_log.md` start with a layout to fill in.
+- `prompt_tools/` — `future_prompts.md` and `prompt_history.md` (empty), `context.md` (a layout)
+  and `count_blocks.py` (counts done and remaining prompts for `Progress.md`)
 
 **Anything that already exists at the target is left alone** (reported as "Skipped") —
 safe to re-run on a project that's already partly set up; it only fills in what's missing.
@@ -1210,6 +1212,15 @@ sandglass claude-md-update path/to/CLAUDE.md   # or from a specific file
 ```
 
 The next `sandglass new-claude-project` run anywhere will copy that updated content.
+
+**Only the shared rules are copied.** The template starts with a **"# This project"**
+section of `<…>` placeholders (what the project is, stack, how to run and test it, deploy).
+Fill that section in for each project; `claude-md-update` never copies it back, so one
+project's details can't end up in every new project.
+
+**Gotcha:** a `CLAUDE.md` with no `# This project` heading is refused and the template is
+left as it was, because Sandglass can't tell its project rules from the shared ones. Move
+the project-specific parts under that heading first.
 
 To point at a self-hosted ntfy server instead of the public `ntfy.sh`:
 

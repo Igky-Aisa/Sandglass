@@ -202,3 +202,20 @@
 
 ### 3. Next Steps (For the next agent)
 - `already_executed` still cannot recognise a block without a heading. If a run is killed after the cut but before `queue.json` is updated, that block can still run again. Left as is: it requires positive evidence on purpose.
+
+## 2026-12-21 - Claude (Opus 5.5) - Make the new-project CLAUDE.md/AGENTS.md template generic
+
+### 1. Context Snapshot
+- **Goal**: `sandglass new-claude-project` should give every project a reusable base, not ESaaS's rules.
+- **State**: `sandglass-cli/sandglass/templates/CLAUDE.md` rewritten (~300 lines); `templates/prompt_tools/future_prompts.md` now empty.
+- **Previous Blocker**: none.
+
+### 2. Work Done
+- **The template was never generic in git.** Every version since the first commit carried ESaaS/Flutter rules, and most matched this repo's own root `CLAUDE.md`. The cleanup remembered had not been committed.
+- New shape: a "This project — FILL THIS IN" section that agents must not invent, then generic sections (order of work, file table, 20-minute test limit, queue rules, triggers). No deploy or database step and no approval gates; permissions are left to the runner (bypass).
+- Removed two false claims: an automatic `UserPromptSubmit` prompt-logging hook (Sandglass installs none), and `history_prompts.md` (the file is `prompt_history.md`).
+- **`future_prompts.md` template emptied:** a comment-only file is parsed as one block, so a fresh project's first `execute` would have sent the help text as a prompt. The guidance lives in `CLAUDE.md` now.
+
+### 3. Next Steps (For the next agent)
+- **`claude-md-update` now keeps the template's own "# This project" section** and refuses a source without one (`project_scaffold.update_claude_md_template`). Chosen over a confirm-the-diff prompt because a confirmation can be clicked through. The section is found by its heading text, so renaming that heading in the template breaks it; a test guards that.
+- This repo's own root `CLAUDE.md`/`AGENTS.md` still hold the ESaaS content; left alone pending the owner's OK.

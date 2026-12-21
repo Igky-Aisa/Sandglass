@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.12.3] - 2026-12-21
+
+### Changed
+
+- **The `CLAUDE.md`/`AGENTS.md` template for new projects is generic.** It had carried one specific project's rules since the first release. It now opens with a "# This project" section of placeholders, followed by shared rules: order of work, the role of each project file, a 20-minute limit on tests, the prompt queue, and the triggers.
+- **`claude-md-update` no longer copies a project's "# This project" section** into the shared template, and refuses a `CLAUDE.md` that has no such section.
+
+### Fixed
+
+- **A new project's `future_prompts.md` starts empty.** A file holding only the help comment was read as one block, so the first `execute` sent that comment as a prompt.
+
 ## [0.12.2] - 2026-12-21
 
 ### Fixed
