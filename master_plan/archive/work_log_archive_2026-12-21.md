@@ -1,0 +1,128 @@
+# Archived entries from work_log.md
+
+Moved here by `sandglass rotate-logs` on 2026-12-21. Newest of these entries is immediately followed, chronologically, by the oldest entry still in the live file.
+
+## 2026-09-11 - Sonnet 5 - Dashboard's progress card: reordered, shortened, ETA added
+
+### 1. Context Snapshot
+- **Goal**: Operator asked for the Overall Progress card to be shorter/horizontal, moved to the top of the page, and to get an ETA.
+- **State**: `sandglass/dashboard.py` (`_eta_text`, `_format_duration`, `generate`), `tests/test_dashboard.py`.
+- **Previous Blocker**: None — no ETA had ever existed in the dashboard; confirmed via `git log --all --grep=eta` before building it fresh.
+
+### 2. Work Done
+- Replaced the 168px conic-gradient ring + `.stat-row` with a slim `.progress-track` bar and a compact stat row — same information, far less vertical space, and it now reads left-to-right instead of needing its own visual anchor.
+- Card order in `generate()`'s template changed: Overall progress now renders before Status. It's the thing worth glancing at during a live run; the status pill is secondary.
+- `_eta_text` computes pace from the gaps between the **last 10** `completed_at` timestamps in `.sandglass/history.json` (not the markdown `prompt_history.md` `throughput()` reads — a different, execution-engine-owned file), rather than one block's own duration, which swings too wildly (retries, quota waits, provider switches) to trust alone. Multiplies the average gap by `remaining` for an ETA seconds figure, formats as `~1h 20m`, and states an absolute `(around HH:MM UTC)`. Returns `""` — card omits it entirely — below 2 completions or when nothing remains.
+
+### 3. Next Steps (For the next agent)
+- The 10-completion window is a guess at "recent enough to reflect current conditions." If ETAs look wildly wrong in practice (e.g. right after a provider/account switch skews the average), consider weighting toward the most recent few instead of a flat window.
+
+## 2026-09-11 - Opus 5 - Park reached the file but never the running queue
+
+### 1. Context Snapshot
+- **Goal**: Parking an account mid-run did nothing, and the closed account it should have avoided then killed a 20-block queue.
+- **State**: `sandglass/accounts.py` (`refresh_enabled`, `mark_unusable`), `providers.py` (`refresh_parked`), `claude_client.py` (`AccountUnusableError`), `execution_engine.py` (`_honour_parking`).
+- **Previous Blocker**: None. The button was writing the file correctly all along.
+
+### 2. Work Done
+- **The button was never broken; the reader was.** `AccountPool` is loaded once in `ExecutionEngine.__init__` and lived in for hours, so a flag written at 02:25 could not reach a run started at 02:24. Proven from the timestamps: `accounts.json` mtime 02:25:22, `last_run.json` `started_at` 02:24:52, rotation onto the parked account at 04:30. Anything that only re-reads at startup is a button that works tomorrow.
+- **`advance()` refreshes first** — one choke point every rotation passes through, so no future caller can forget. The per-block `_honour_parking` covers the other half: an account parked *while in use*. Mid-block switching was deliberately not attempted; it throws away the block's work.
+- **Only `enabled` is re-read.** Tokens would mean rotating a credential under a running block; exhaustion would mean the file overruling the process that actually discovered it. Both are the kind of "while we're here" that turns a small fix into an incident.
+- **Parked-everything stops, spent-everything waits.** `all_parked()` exists to keep those apart — `earliest_reset()` returns None for a parked pool, and the quota path would have polled all night for a change nobody was going to make.
+- **`AccountUnusableError`**: an org-disabled / revoked / closed account is neither quota (no clock) nor transient (retrying buys the same refusal). Dropped in memory for the run only — writing `enabled: false` into the user's accounts file on the strength of one error string is a bigger decision than it looks — then named in the summary with the command to park it permanently.
+
+### 3. Next Steps (For the next agent)
+- `_ACCOUNT_UNUSABLE_MARKERS` is string-matched against the CLI's one-line error, like every other classifier here. If Anthropic rewords the org-disabled message, the queue goes back to stopping. Worth re-checking against a live refusal.
+- The accounts file is re-read once per block; a long block means a park waits for it. If that ever matters, the next step is checking between the retry attempts inside a block, not mid-request.
+
+## 2026-09-11 - Opus 5 - A CLINE: STOP sliced by the scan window re-opened the money-path leak
+
+### 1. Context Snapshot
+- **Goal**: Explain why Azymetrix's P19.03 — `**CLINE: STOP** ... Never external` — was dispatched to DeepSeek, and close it.
+- **State**: `sandglass/queue_manager.py` (`_marker_match`, `refuses_external`), `providers.py` (`known_model`), `execution_engine.py` (`_resolve_provider`), `cli.py` (lint).
+- **Previous Blocker**: Resolved. 0.10.0's negation list was correct and was never consulted.
+
+### 2. Work Done
+- **Root cause: the 300-char window sliced the marker, not the block.** `_external_defaults` matched against `text[:300]`; P19.03's `**CLINE: STOP**` begins at character 290, so the regex saw `**CLINE: STO`. A half-read marker is not a non-match — it is a *different value*, and `STO` missed `_CLINE_NEGATIONS` by one letter, then sailed through `resolve_model`'s pass-anything-through. The window now bounds where a marker may **start** (`_marker_match`); `TIER:` had the same latent bug, silently dropping the tier.
+- **Measured, not assumed**: of 37 externally-routed completions in Azymetrix's `.sandglass/history.json`, 14 were blocks that forbid it — 11 dated 2026-08-14/15 (before the negation list existed, any marker position) and exactly three after it, at chars 290/292/292. Only boundary-straddling blocks leaked post-0.10.0, which is the signature that identified the cause.
+- **Fail closed on unknown values** (`Provider.known_model`): a tier, a listed model, or a vendor prefix routes; anything else warns and stays on Anthropic. `resolve_model` stays permissive because it runs *after* the decision — that split is the point.
+- **`refuses_external` is checked at parse, run and lint time**, and outranks `provider:` front matter and a vendor-prefixed `model:`. Run-time is what makes it retroactive: `queue.json` stores the provider decided at import, so a queue captured by the old parser would otherwise still route. Azymetrix's queue is empty, so nothing there needs re-importing.
+
+### 3. Next Steps (For the next agent)
+- The 11 pre-0.10.0 leaks are history, not a live defect — but Azymetrix ran money-path blocks (P7.x duplicate-order prevention, compensation/unwind, the Binance two-step gap) on DeepSeek on 2026-08-14/15. Worth an audit *there*, not here, of what those blocks wrote.
+- `_TIER_SCAN_CHARS` stays 300. A positive marker past it is ignored, which fails safe; a refusal past it is honoured anyway, since `refuses_external` scans the whole block. If that window ever widens, re-check that prose can't be mistaken for a marker.
+
+## 2026-09-11 - Opus 5 - Providers can be parked, same as accounts
+
+### 1. Context Snapshot
+- **Goal**: Give DeepSeek the on/off switch every Anthropic account already has, in the CLI and on the dashboard.
+- **State**: `sandglass/providers.py`, `cli.py`, `webui.py`, `dashboard.py`, `execution_engine.py`; tests in `test_providers.py`, `test_webui.py`, `test_dashboard.py`.
+- **Previous Blocker**: None.
+
+### 2. Work Done
+- **Parked state lives in `providers.json` beside the key, not in `.sandglass/`** — same split as a disabled account: exhaustion expires on a clock, an instruction must not, and a flag cleaned away with run state would resume spending money with nobody having said so. Credit exhaustion stays per-run; only the deliberate switch is persisted.
+- **`key_for()` returns None when parked**, rather than each caller learning a new state. Every consumer already falls back to Anthropic on "no key", so one line covered the engine, the CLI and the card — and it also beats a key sitting in `$DEEPSEEK_API_KEY`, which otherwise would have quietly undone a parking.
+- **No last-one-standing guard**, unlike `accounts.set_enabled`. All-off is coherent here: it means everything runs on Anthropic, which is what an unconfigured machine does. Copying the account guard would have forbidden the most obvious use of the feature.
+- **`providers set` on a parked vendor warns instead of un-parking**, and carries the flag across the entry rewrite (it rewrites the whole entry, so the flag had to be lifted out and put back explicitly — the easy version of this change would have silently re-enabled a vendor on every key update).
+- Three states now read differently on purpose: parked (a decision), out of credit (top it up), no key (configure it). Conflating the first with the last was the pre-existing wording trap.
+
+### 3. Next Steps (For the next agent)
+- `tests/test_webui.py::test_a_read_only_command_runs_and_returns_its_output` times out under the full suite on this machine but passes alone in 24s — it spawns a real `sandglass queue list` subprocess, and Windows' cold Python start overruns the client's socket timeout when the box is loaded. Unrelated to these edits (it failed the same way on a run started before them). If it keeps flapping, lengthen that test's HTTP timeout rather than the command.
+- Parking is per-machine, not per-project. If a project ever needs "never external here", that is a different switch and should probably live in the repo, not `~/.sandglass/`.
+
+## 2026-08-14 - Claude (Sonnet 5) - `sandglass dashboard` + `phase:` front matter
+
+### 1. Context Snapshot
+- **Goal**: A visual, "modern dashboard" alternative to `Progress.md`'s text summary — overall progress, title, and a per-phase breakdown where phases exist — installed alongside every project like the rest of the `master_plan/`/`prompt_tools/` scaffolding, kept simple (no server, no bat-script trickery a browser button can't run anyway).
+- **State**: New `sandglass-cli/sandglass/dashboard.py`; `prompt_source.py` (`phase_breakdown`), `queue_manager.py`/`models.py` (`phase` front-matter field), `execution_engine.py` (auto-regenerate hook), `cli.py` (`dashboard` command). New `tests/test_dashboard.py`; `phase_breakdown` tests added to `tests/test_prompt_source.py`.
+- **Previous Blocker**: none.
+
+### 2. Work Done
+- **Static file, not a server** — settled after discussing the "button that closes/reopens via a .bat" idea: a browser button can't spawn a local process regardless (sandboxing), and a live server is one more background thing to manage. Instead the file is rewritten after every completed block (same hook `Progress.md`'s update already uses) and the page itself carries `<meta http-equiv="refresh">`, so a tab left open catches up with zero clicks and zero extra processes.
+- **`phase:` reuses the existing front-matter mechanism** (`_HEADER_KEYS` in `queue_manager.py`, alongside `model:`/`effort:`/`isolate:`/`provider:`) rather than inventing a second convention. The done-count trick: a cut block's raw text (front matter included) survives verbatim inside the fenced quote `prepend_to_history` writes, so `phase_breakdown()` finds a completed block's phase with one regex pass over the whole history file — no need to re-derive per-entry boundaries the way `_count_top_level_headings`'s fence-awareness does for a different problem (telling two `## ` headings apart).
+- **Documented in three places, matching precedent** ("here, in the bundled template, and in Azymetrix" — same pattern as the `.sandglass/` ownership fix): this repo's `CLAUDE.md` *and* `sandglass/templates/CLAUDE.md` (an exact mirror, block-writing section included) both got the `phase:` bullet; `README.md` and `master_plan/user_manual.md` got the CLI-level version for projects that don't read this repo's own `CLAUDE.md`.
+- Status badge reuses `run_report.effective_reason()` — caught before shipping that it returns the *specific* stop reason (`quota`, `error`, ...) for a stopped run, not the generic `STATUS_STOPPED`, so the color map keys on every `REASON_*` constant, not the status one.
+
+### 3. Next Steps (For the next agent)
+- Not yet exercised against a real multi-hour `sandglass execute` run — only unit tests and one manual smoke test (fixture data, `--no-open`). Worth watching the first real run for whether the 8s refresh is intrusive or right, and whether phase names drift (case-sensitive, exact-match only — `Phase 1` and `phase 1` count as different phases, called out in the docs but not enforced in code).
+- Left version at 0.10.0 / CHANGELOG `[Unreleased]` rather than cutting a release — this project's own convention (seen at 0.9.0→0.10.0) is to batch several changes before bumping, and nothing forced an immediate release this time.
+
+## 2026-08-14 - Claude (Sonnet 5) - Hero hourglass animation on the dashboard, using the real brand logo
+
+### 1. Context Snapshot
+- **Goal**: A "hypnotizing and mesmerizing," centered hourglass animation on `sandglass dashboard`, per the user's ask right after they dropped a logo file (`sandglass-cli/sandglass logo.jfif`) into the repo.
+- **State**: `sandglass-cli/sandglass/dashboard.py` (`_icon_data_uri`, `.hero`/`.medallion` markup+CSS); new `sandglass-cli/sandglass/assets/` (`hourglass_icon.jpg`, `logo_full.jfif`); `setup.py`/`MANIFEST.in` (package the new asset); `tests/test_dashboard.py`.
+- **Previous Blocker**: none — direct continuation of the same session's dashboard work.
+
+### 2. Work Done
+- **Used the real logo instead of hand-rolling an SVG hourglass.** The supplied artwork has soft organic curves and gradient sand, not geometric triangles — cropping/animating a from-scratch CSS shape risked looking like a crude knockoff next to it. Cropped the icon out of the full logo (excluding the wordmark), saved as `assets/hourglass_icon.jpg` (~10KB, JPEG beats PNG badly here since it's gradient-heavy photographic-ish content, not flat color) and kept the full original at `assets/logo_full.jfif` as source. Verified the crop bounds and the final composed page by actually rendering it headlessly (`chrome.exe --headless=new --screenshot`) rather than trusting the HTML source alone — caught nothing wrong, but this is the first dashboard change actually rendered and eyeballed rather than just read as markup.
+- **Animation is glow/motion around the static image, not motion baked into the artwork**: a spinning blurred conic-gradient halo (`14s linear infinite`), a breathing radial-gradient glow (`4s ease-in-out`), and a slow pendulum sway on the whole medallion (`6s ease-in-out`) — three simple, well-supported CSS properties (`transform`, `opacity`, `filter: blur`) layered together read as far more "alive" than the sum of their parts, and none of them risk misaligning with the image content the way overlaying fake falling-sand particles on top of the real artwork would have.
+- **Icon embedded as a base64 data: URI baked in at generation time**, not a linked file — the dashboard has to stay a single self-contained HTML file (that's the whole point of it being static/served-nowhere), so `write()` couldn't just point `<img src>` at a sibling path. Cached via `functools.lru_cache` since a long `execute` run regenerates the page after every block and it's the same ~10KB file every time.
+- **A missing/corrupt icon degrades to no hero section, not a broken page** — `_icon_data_uri()` catches `OSError` and returns `None`; `generate()` skips the whole `<section class="hero">` block rather than emitting a broken `<img>`. Matters because, unlike the auto-regenerate hook (already inside `execution_engine`'s broad try/except), the plain `sandglass dashboard` CLI command has no such safety net of its own.
+- Packaged the new `assets/*.jpg` in both `setup.py`'s `package_data` and `MANIFEST.in` — the editable pipx install used for dev doesn't need this (it reads straight off the source tree), but a real `pip install` elsewhere would silently ship a dashboard with no hero without it. Also caught and fixed `setup.py`'s `version="0.9.0"`, stale since the `__init__.py` bump to `0.10.0` a few commits back — two sources of truth for the same version number, now back in sync.
+- Deleted the loose `sandglass-cli/sandglass logo.jfif` (space in the filename, sitting at the package root) after confirming its checksum matched the copy now at `assets/logo_full.jfif` — same asset, one clean location.
+- **Found and repaired real corruption in this file, caused by an earlier edit this same session.** Inserting the `CLINE: STOP` entry above dropped the ntfy entry's own `## ` heading line, silently merging its body into the entry above (invisible in a normal read — the content was all still there, just missing its own boundary). Compounded by inserting every new entry at the *top* of the file all session instead of appending at the bottom, which is this file's actual convention — `project_docs.rotate_log`/`tail_entries`/`build_brief` all read `entries[-keep:]`, i.e. newest-last. That inversion is why `sandglass rotate-logs`, run immediately after, archived the four newest real entries (this one, dashboard+phase, CLINE:STOP+the-glued-ntfy-body, and the oldest 08-12 entry) while keeping older 08-13/08-14 entries live — it trusted file order to mean chronological order, which by then it no longer did. Rebuilt both this file and `master_plan/archive/work_log_archive_2026-08-15.md` by hand into true oldest-top/newest-bottom order, heading restored.
+
+### 3. Next Steps (For the next agent)
+- Static-frame verified only (headless screenshot). The three infinite CSS animations were checked for syntax validity and standard-property support, not frame-to-frame motion in a live browser — worth a real visual look the first time someone actually watches it for more than a screenshot's worth of time.
+- If `setup.py`'s version ever drifts from `__init__.py`'s again, that's the second time — might be worth having one read from the other instead of hand-syncing two literals.
+- **Append new entries at the bottom of this file, not the top.** This session got it backwards four times in a row before the mistake was caught. `project_docs.split_entries`/`_ENTRY_RE` also has no fence-awareness (unlike `prompt_source._count_top_level_headings`, which was built specifically to avoid this class of bug) — a future entry that quotes a `## `-prefixed line inside a fenced code block would silently split there too. Worth hardening if it's touched again, but wasn't the cause this time.
+
+## 2026-08-20 - Claude (Opus 5) - AGENTS.md mirror, cold-start window, account enable/disable
+
+### 1. Context Snapshot
+- **Goal**: groundwork for running queue blocks on a Grok *subscription* (not the metered xAI API), after Anthropic halved the weekly limit this week — three pooled accounts no longer carry a month.
+- **State**: new `AGENTS.md` + `prompt_tools/context.md`; `accounts.py` (`enabled`, `set_enabled`), `cli.py` (`accounts --enable/--disable`, `_lint_agent_mirror`), `dashboard.py` (`_accounts_card`), `project_scaffold.py`, both `CLAUDE.md` copies, README/user_manual/CHANGELOG.
+- **Previous Blocker**: none.
+
+### 2. Work Done
+- **The constraint that shaped everything: a non-Claude block cannot join the warm session.** It runs a different binary, so `--resume` doesn't apply — it starts cold, and it reads `AGENTS.md`, not `CLAUDE.md` (verified: Claude Code does *not* read `AGENTS.md`; the "reads it as a fallback" claim in several guides is wrong).
+- **Chose a byte-identical copy over a symlink or an `@import`.** Git-on-Windows checks symlinks out as plain text unless every clone sets `core.symlinks`, and a silently gutted `CLAUDE.md` is worse than drift. Made the sync rule mechanical instead of aspirational — `queue lint` diffs the pair (line endings normalised) and warns, which is the moment a non-Claude block is about to read the stale one.
+- **`context.md` is capped and rewritten, never appended** — 5 entries / 120 lines, newest-**first**, deliberately the opposite of this file. Said so in the file itself, because that exact ordering confusion is what made `rotate-logs` archive the four newest entries on 08-14.
+- **`enabled` persists in `accounts.json`, not in `accounts_state.json`.** Exhaustion expires on a clock; a standing "skip this one" must not. Follow-ons that were not obvious: `earliest_reset()` must exclude disabled accounts (otherwise the engine wakes for one it may not touch), `load()` must reject an all-disabled file, and `set_enabled` must refuse the last enabled account — `advance()` returning None with no reset time is a forever-wait with nothing on screen to explain it.
+- Dashboard Accounts panel is names-and-states only: `.sandglass/` is inside the tree, readable by any block under `bypassPermissions`.
+
+### 3. Next Steps (For the next agent)
+- **The executor is not built — a Grok block still cannot run.** Open decision: a second client shelling out to `opencode run` (needs its own stream parsing; loses `--resume`, `--effort`, `--max-budget-usd`) versus an Anthropic-wire→xAI-OAuth proxy. Recommend the former; the proxy means maintaining an auth shim against a client-bound endpoint that is not a public contract.
+- **Verify before building**: whether a standard SuperGrok tier can actually reach the OAuth inference endpoint — there are reports of 403s enforcing Heavy-only despite the docs. If that holds, the whole approach is dead and the answer is the metered xAI API instead.
+- `master_plan/SYSTEM_MAP.md` is **empty (0 bytes)**, though `CLAUDE.md` names it the first thing to read before grepping the tree.

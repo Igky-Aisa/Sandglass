@@ -18,14 +18,8 @@ Open these only when this file isn't enough: `CLAUDE.md`/`AGENTS.md` (rules) ·
 through `claude -p` (Claude Code headless), so a night's work executes with no
 human present. Blocks live in `prompt_tools/future_prompts.md` separated by
 `====` lines and move to `prompt_history.md` when done. Package:
-`sandglass-cli/sandglass/`, version 0.11.1. Developed on
+`sandglass-cli/sandglass/`, version 0.12.3. Developed on
 Windows (PowerShell) and Linux (Ubuntu, bash).
-
-⚠️ **`CLAUDE.md`/`AGENTS.md` also carry rules for an unrelated ECSP/E-Drafter
-Flutter platform** — backend deploys, `flutter analyze`, API SPEC comments,
-Cloud Run. None of that code exists in this repo (there is no Flutter app, no
-backend, no database here). The *protocol* sections do apply: future prompts,
-the work_log entry, the reading budget, `.sandglass/` ownership.
 
 ## Where things are
 
@@ -67,6 +61,10 @@ the work_log entry, the reading budget, `.sandglass/` ownership.
 
 ## Window — last 5 tasks, newest first
 
+### 2026-12-21 — This repo's CLAUDE.md/AGENTS.md on the generic base
+Generic template plus a "This project" section for Sandglass (stack, tests,
+invariants, release steps). The ESaaS rules are gone. Work log rotated.
+
 ### 2026-12-21 — Generic new-project template
 `templates/CLAUDE.md` had carried ESaaS rules since the first commit; rewritten as
 a generic base with a "This project" section to fill; `claude-md-update` now
@@ -87,9 +85,3 @@ A fourth error category (`TransientConnectionError`): quota needs another
 account, credit needs money, a real error needs a human — a reset socket needs
 none of those, just 5 min and the same request again, 3 times, per block.
 Classified *after* quota/credit so "try again later" stays a rate limit.
-
-### 2026-08-21 — `sandglass ui`: the dashboard with working buttons
-A `file://` page cannot spawn a process, so buttons needed a server — foreground,
-dies with Ctrl-C, takes its child run with it. Run spawns `sandglass execute`
-rather than reimplementing it; Stop interrupts rather than terminates so the
-queue survives. Key-in-URL + `Origin` check: `localhost` is not private.
