@@ -18,7 +18,8 @@ Open these only when this file isn't enough: `CLAUDE.md`/`AGENTS.md` (rules) ·
 through `claude -p` (Claude Code headless), so a night's work executes with no
 human present. Blocks live in `prompt_tools/future_prompts.md` separated by
 `====` lines and move to `prompt_history.md` when done. Package:
-`sandglass-cli/sandglass/`, version 0.11.1. Windows dev machine, PowerShell.
+`sandglass-cli/sandglass/`, version 0.11.1. Developed on
+Windows (PowerShell) and Linux (Ubuntu, bash).
 
 ⚠️ **`CLAUDE.md`/`AGENTS.md` also carry rules for an unrelated ECSP/E-Drafter
 Flutter platform** — backend deploys, `flutter analyze`, API SPEC comments,
@@ -66,6 +67,11 @@ the work_log entry, the reading budget, `.sandglass/` ownership.
 
 ## Window — last 5 tasks, newest first
 
+### 2026-12-21 — Sandglass running on Linux
+No code change needed: tests, a real `execute` and `ui` Stop all pass on Ubuntu.
+Installed as an editable venv in `~/.local/share/sandglass/venv` (PEP 668 blocks
+plain pip).
+
 ### 2026-08-21 — Retry a block whose connection dropped
 A fourth error category (`TransientConnectionError`): quota needs another
 account, credit needs money, a real error needs a human — a reset socket needs
@@ -83,15 +89,3 @@ Added `AGENTS.md` as a byte-identical twin of `CLAUDE.md` so non-Claude agents
 get the same rules; a copy, not a symlink, because git-on-Windows checks
 symlinks out as text. Added `sandglass accounts --enable/--disable` so an
 account past its weekly cap can be parked without editing the tokens file.
-
-### 2026-08-14 — Hero hourglass animation on the dashboard
-Used the real logo asset rather than a hand-rolled SVG; animation is glow and
-sway *around* a static image. Also repaired `work_log.md`, which an earlier edit
-in that same session had corrupted by inserting entries at the top — that
-inversion made `sandglass rotate-logs` archive the four newest entries.
-
-### 2026-08-14 — `sandglass dashboard` + `phase:` front matter
-A static self-contained HTML file regenerated after each block, with
-`<meta http-equiv="refresh">`, instead of a local server. `phase:` reuses the
-existing front-matter mechanism; phase names are exact-match and
-case-sensitive, so `Phase 1` and `phase 1` count as two phases.

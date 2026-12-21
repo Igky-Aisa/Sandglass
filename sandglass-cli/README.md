@@ -62,6 +62,25 @@ sandglass queue add "Your prompt"
 sandglass execute
 ```
 
+### Linux (Ubuntu/Debian)
+
+These systems refuse a plain `pip install -e .` (`externally-managed-environment`), so give
+Sandglass its own virtual environment:
+
+```bash
+# Claude Code (puts `claude` in ~/.local/bin)
+curl -fsSL https://claude.ai/install.sh | bash
+
+# Sandglass, in its own environment, run from inside the cloned repo
+python3 -m venv ~/.local/share/sandglass/venv
+~/.local/share/sandglass/venv/bin/pip install -e ./sandglass-cli
+mkdir -p ~/.local/bin
+ln -s ~/.local/share/sandglass/venv/bin/sandglass ~/.local/bin/sandglass
+
+# Only if ~/.local/bin isn't on your PATH yet
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc
+```
+
 ## Quick Start
 
 ```bash
@@ -883,7 +902,8 @@ See [`master_plan/MASTER_ARQ_SYSTEM_MAP.md`](../master_plan/MASTER_ARQ_SYSTEM_MA
 
 | Problem | Fix |
 |---|---|
-| `sandglass: command not found` | Run `pip install -e .` from `sandglass-cli/` |
+| `sandglass: command not found` | Run `pip install -e .` from `sandglass-cli/`. On Linux, see "Linux (Ubuntu/Debian)" under Installation |
+| `error: externally-managed-environment` from pip | Ubuntu/Debian block system-wide pip installs. Use the steps in "Linux (Ubuntu/Debian)" |
 | `the 'claude' CLI was not found on PATH` | Install Claude Code: https://claude.com/claude-code |
 | `claude is not logged in` | Run `claude auth login` |
 | Execution seems to be billing API credits, not my subscription | Run `claude auth status` to confirm `authMethod` is `claude.ai` |

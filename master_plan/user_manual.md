@@ -57,6 +57,30 @@ You need two things installed before Sandglass is useful:
    pipx install "git+https://github.com/Igky-Aisa/Sandglass.git#subdirectory=sandglass-cli"
    ```
 
+**On Linux (Ubuntu/Debian)**, use any terminal with the normal bash shell. The
+commands are the same as in PowerShell; only the install differs, because the
+system blocks a plain `pip install`:
+
+```bash
+# Claude Code (puts `claude` in ~/.local/bin)
+curl -fsSL https://claude.ai/install.sh | bash
+
+# Sandglass, in its own environment, run from inside the cloned repo
+python3 -m venv ~/.local/share/sandglass/venv
+~/.local/share/sandglass/venv/bin/pip install -e ./sandglass-cli
+mkdir -p ~/.local/bin
+ln -s ~/.local/share/sandglass/venv/bin/sandglass ~/.local/bin/sandglass
+
+# Only if ~/.local/bin isn't on your PATH yet
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc
+```
+
+**Moving from another computer:** your pooled accounts and provider keys don't
+travel with the project. They live in `.sandglass` in your home folder
+(`accounts.json`, `providers.json`). Copy those two files over yourself, then run
+`chmod 600 ~/.sandglass/*.json` so only you can read them. Without them,
+Sandglass uses whichever account `claude` is logged into.
+
 > ⚠️ **Never `pip install sandglass` on its own.** That name belongs to a
 > different, unrelated project on PyPI — you'd install someone else's package
 > instead of this one. Always give the full git URL, or install from a clone.

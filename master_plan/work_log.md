@@ -169,3 +169,21 @@
 ### 3. Next Steps (For the next agent)
 - **Unverified: the success-path variant.** "The response above may be incomplete" reads like the CLI can also *append* it to a response that otherwise succeeded — in which case the block would bank half its work and be cut as done. Only the error path is handled. Detecting it in a successful result needs care: matching the phrase anywhere in the text would false-positive on this very repo, whose work log now contains it. Wait for a real occurrence before guessing at a rule.
 - Not exercised against a live drop yet — only unit tests. Worth watching the first real one for whether 5 minutes is actually enough.
+
+## 2026-12-21 - Claude (Opus 5.5) - Get Sandglass running on Linux
+
+### 1. Context Snapshot
+- **Goal**: run Sandglass from a bash terminal on an Ubuntu machine, as it already does in PowerShell.
+- **State**: docs only (`sandglass-cli/README.md`, `user_manual.md`, `context.md`); no Python changed.
+- **Previous Blocker**: none.
+
+### 2. Work Done
+- **The code was already portable; the machine wasn't set up.** Every `os.name == "nt"` branch has a working POSIX side. Verified with the full suite (503 passed), a real one-block `execute`, and `ui` Run/Stop mid-block.
+- **Dedicated venv plus a symlink in `~/.local/bin`, not pip or pipx.** Ubuntu refuses system-wide pip (PEP 668) and pipx needs sudo. Editable, so `sandglass update` still means `git pull`.
+- **Installed the standalone `claude`** rather than linking the VS Code extension's copy, whose path changes with every extension update.
+
+### 3. Next Steps (For the next agent)
+- **Bug, any OS: a finished block with front matter but no heading is never cut**, so the next run repeats it. `queue_manager` strips the front matter before storing the text; `prompt_source.py:cut_block` then compares that with the raw block. Workaround: give the block a heading.
+- **Most of `git status` here was line endings** (CRLF working tree, LF in git), which made `sandglass update` refuse. Fixed on this clone with `git config core.autocrlf input`, a per-clone setting: any other clone copied over from Windows needs it too.
+- `ui` Stop ends the run and `claude`, but a shell command Claude had started (`sleep 60`) was still alive a second later. Not investigated.
+- A missing `~/.sandglass/providers.json` logs a harmless "Could not re-read" warning on each block (`providers.py:refresh_parked`).

@@ -410,6 +410,12 @@ class ClaudeClient:
 
         proc = await asyncio.create_subprocess_exec(
             *cmd,
+            # `claude -p` also reads stdin and folds it into the message. An
+            # inherited stdin is the runner's own terminal, so anything typed or
+            # pasted there mid-run reaches the block instead of (or beside) the
+            # prompt -- Zymutt's P15.05 (2026-10-27) answered "what would you
+            # like to work on?" to a 7k-char prompt that arrived intact.
+            stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             limit=STREAM_BUFFER_LIMIT,
